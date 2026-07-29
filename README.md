@@ -1,0 +1,140 @@
+# Pochamps — Pokémon Battle Advisor
+
+A browser tool that helps you win **Pokémon Champions** battles. Built for the game's current
+rules: **Singles**, **Mega Evolution only** (the launch gimmick), and Champions' restricted
+item/nature pools. You enter your team fully and the opponent's team by species only. During
+the battle you log what the opponent does — moves used, ability/item revealed, Mega Evolution —
+and the advisor tells you the best move (or switch) each turn, reasoning over everything the
+opponent *could* still be hiding and narrowing it down as the game goes on.
+
+## Matches Pokémon Champions' systems
+
+- **Singles** format (build up to 6, bring 3).
+- **Mega Evolution** is the only battle gimmick (no Tera / Dynamax / Z-Moves — not legal in the
+  current regulation). Give a Pokémon its Mega Stone as its held item, then Mega Evolve it in
+  battle; the advisor recomputes with the Mega forme's stats, typing, and ability. You (and the
+  opponent) can Mega Evolve once per battle.
+- **Restricted item pool** — Choice Band, Choice Specs, Assault Vest, Rocky Helmet, Loaded Dice,
+  Black Sludge, and Eviolite were cut in Champions, so the tool never assumes the opponent has them.
+- **Natures** — the removed neutral natures (Hardy/Docile/Bashful/Quirky) are gone; Serious stays.
+
+## Move prediction & language
+
+- **Predicted movesets** — from a bundled competitive-sets database (Smogon, gen 7/9, singles
+  formats led by Battle Stadium Singles). Before the opponent reveals anything, the tool shows
+  its *likely* moves and uses them to estimate incoming threat, and it weights the opponent's
+  probable items/abilities/spreads. Everything is filtered to Champions-legal items. As you log
+  real moves, the known moves take over from the predictions.
+- **English / 한국어** — pick your language in the top-right. All Pokémon, move, ability, item,
+  and type names switch to Korean (matching what you see in the Korean version of the game), and
+  you can type names in either language. Recommendation reasons are localized too.
+
+## Picking Pokémon by picture
+
+- Every Pokémon shows its **sprite** — in the team slots, the battle pickers, and the active panels.
+- Click the **🔍 button** next to any species field to open a **visual picker**: filter by **type**,
+  search by name (English or Korean), and click the picture to select. No more guessing from a name.
+- Filter by **multiple types at once** (AND) — pick 드래곤 + 땅 to find Garchomp.
+- Sprites load from Pokémon Showdown's sprite server. The app is a PWA: once loaded it works
+  offline (app shell is precached), and sprites are cached after first view. To make sprites
+  fully offline from the start, download a sprite set and point `SPRITE_BASE` in
+  `src/main.js` at a local folder.
+
+## Running it
+
+This is a [Vite](https://vitejs.dev) project.
+
+```bash
+npm install      # one-time
+npm run dev      # local dev server with hot reload (http://localhost:5173)
+npm run build    # production build into dist/
+npm run preview  # serve the production build locally
+```
+
+## Deploying
+
+`npm run build` produces a fully static site in `dist/` with relative asset paths, so it works
+on any static host:
+
+- **Netlify / Vercel** — build command `npm run build`, publish directory `dist`.
+- **GitHub Pages** — push `dist/` (or use an action); relative `base` means no extra config for
+  project sub-paths.
+- **Any web server** — copy `dist/` to the web root.
+
+## How to use
+
+1. **Team Setup**
+   - *Your team:* pick each Pokémon and fill in ability, item, nature, EVs, and 4 moves (use the 🔍 picker).
+   - *Opponent team:* enter species only (up to 6 — they bring 3). You don't know their sets yet.
+   - Click **Start Battle**.
+2. **Battle**
+   - Pick who's active on each side.
+   - The **Recommended actions** panel ranks every move and switch with a score, damage %,
+     KO chance, speed verdict, and warnings (e.g. "Blocked if it has Levitate",
+     "Focus Sash could let it survive").
+   - Keep the battle state current: set HP, stat boosts, and status for both sides.
+   - **Mega Evolve** your active Pokémon (if it holds a Mega Stone) with the ⚡ button.
+3. **Learning loop** — the whole point
+   - Every time the opponent does something, log it: the move it used, an ability or item
+     that got revealed, or a Mega Evolution. Each entry immediately sharpens the advice above.
+   - By late game the advisor knows almost everything about their set and its calls get very precise.
+
+## How the advice is computed
+
+- **Damage calculator** — the real Gen-9 formula: STAB, type effectiveness, weather, crits,
+  burn, screens, Mega-forme stats/typing/ability, and the competitively important item/ability
+  modifiers, producing min–max damage rolls and KO probabilities.
+- **Uncertainty model** — for each opponent Pokémon it tracks the set of *possible* abilities,
+  items, and spreads. Revealing a move, ability, item, or Mega Evolution filters those candidates
+  (e.g. seeing a held item rules out Choice Scarf, which tightens the speed read).
+- **Recommendation engine** — scores each of your options by KO chance, who moves first,
+  incoming threat, and risk (immunities, Focus Sash, Multiscale), then ranks them.
+
+## Project layout
+
+```
+index.html              Vite entry (loads src/main.js as a module)
+vite.config.js          build + PWA config
+src/
+  main.js               all UI (imports the engine + data + CSS)
+  style.css             styling
+  engine/
+    core.js             shared Engine object
+    stats.js            natures, EV/IV stat calc, Mega lookups, Champions item list
+    typechart.js        type effectiveness
+    damage.js           Gen-9 damage formula (+ Mega forme handling)
+    uncertainty.js      opponent model + move prediction
+    recommend.js        action scoring / ranking
+    index.js            barrel that assembles and exports Engine
+  data/
+    gamedata.json       bundled Pokédex/moves/abilities/items/typechart (generated)
+    sets.json           competitive-set profiles (generated)
+    i18n_ko.json        Korean names (generated)
+    index.js            JSON imports re-exported
+data-build/             scripts that regenerate src/data/*.json from raw sources
+public/favicon.svg      app icon
+```
+
+The engine has **no DOM or Vite dependencies** (just `core.js` + JSON), so it can be reused
+outside this app — e.g. for a non-Pokémon version later.
+
+## Updating the dataset
+
+The bundled data comes from [Pokémon Showdown](https://play.pokemonshowdown.com/data/).
+To refresh it after a new game update:
+
+```bash
+# re-download the raw files into data-build/raw/, then:
+npm run data   # runs all three generators, writing src/data/*.json
+```
+
+## Notes & limits (good first upgrades)
+
+- Move prediction uses Smogon set data (gen 7/9), which is a strong proxy but not real Pokémon
+  Champions usage stats; threat numbers for unrevealed attackers are still estimates (marked "est.").
+- Korean names come from PokéAPI; a few moves/items without a Korean entry fall back to English,
+  and Mega/regional forme names are constructed (e.g. "메가 리자몽 X").
+- Terrain effects and some niche abilities/items aren't in the damage math yet.
+- **Doubles** (Champions' other format) is not built yet — Singles only for now.
+- Tera / Dynamax / Z-Move code paths exist in the engine but are disabled, since only Mega
+  Evolution is legal in the current regulation. They can be re-enabled if a season allows them.

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pochamps — Pokémon Battle Advisor</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+</head>
+<body>
+  <header class="app">
+    <h1><span class="accent">Poké</span>champs <span class="tag" data-i18n="subtitle">battle advisor · Singles · Mega only</span></h1>
+    <div class="nav">
+      <select id="langSel" title="Language" style="width:auto;margin-right:6px;">
+        <option value="en">English</option>
+        <option value="ko">한국어</option>
+      </select>
+      <button id="navSetup" class="ghost" data-i18n="nav.setup">1 · Team Setup</button>
+      <button id="navBattle" class="ghost" data-i18n="nav.battle">2 · Battle</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= SETUP VIEW ================= -->
+    <section id="setupView" class="view active">
+      <div class="grid-teams">
+        <div>
+          <h2 data-i18n="setup.myTeam">Your team (build up to 6 — you bring 3)</h2>
+          <div id="myTeam"></div>
+          <p class="hint" data-i18n="setup.megaHint">Give a Pokémon its Mega Stone as its item to Mega Evolve it during battle.</p>
+        </div>
+        <div>
+          <h2 data-i18n="setup.oppTeam">Opponent team (species only — rest is discovered in battle)</h2>
+          <div id="oppTeam"></div>
+          <p class="hint" data-i18n="setup.oppHint">You don't know their items, abilities, or moves yet. Enter just the species. Add up to 6 (they bring 3).</p>
+        </div>
+      </div>
+      <div class="actionbar">
+        <button id="saveBtn" class="ghost" data-i18n="setup.save">Save teams</button>
+        <button id="startBtn" class="primary" data-i18n="setup.start">Start Battle →</button>
+      </div>
+    </section>
+
+    <!-- ================= BATTLE VIEW ================= -->
+    <section id="battleView" class="view">
+      <div id="battleWarn"></div>
+      <div class="battle-grid">
+        <!-- Left column: field state -->
+        <div>
+          <div class="card">
+            <h3><span class="side me" data-i18n="side.you">YOU</span> <span data-i18n="battle.myActive">Active Pokémon</span></h3>
+            <div id="myPick" class="mon-pick"></div>
+            <div id="myState"></div>
+          </div>
+
+          <div class="card">
+            <h3><span class="side them" data-i18n="side.them">OPP</span> <span data-i18n="battle.oppActive">Active Pokémon</span></h3>
+            <div id="oppPick" class="mon-pick"></div>
+            <div id="oppState"></div>
+          </div>
+
+          <div class="card">
+            <h3><span data-i18n="battle.field">⚙ Field</span></h3>
+            <div class="row" style="display:flex;gap:10px;">
+              <div style="flex:1"><label class="fld" data-i18n="battle.weather">Weather</label>
+                <select id="fldWeather">
+                  <option value="" data-i18n="w.none">None</option>
+                  <option value="Rain" data-i18n="w.rain">Rain</option>
+                  <option value="Sun" data-i18n="w.sun">Sun</option>
+                  <option value="Sand" data-i18n="w.sand">Sand</option>
+                  <option value="Snow" data-i18n="w.snow">Snow</option>
+                </select>
+              </div>
+              <div style="flex:1"><label class="fld" data-i18n="battle.terrain">Terrain</label>
+                <select id="fldTerrain">
+                  <option value="" data-i18n="w.none">None</option>
+                  <option value="Electric" data-i18n="tr.electric">Electric</option>
+                  <option value="Grassy" data-i18n="tr.grassy">Grassy</option>
+                  <option value="Psychic" data-i18n="tr.psychic">Psychic</option>
+                  <option value="Misty" data-i18n="tr.misty">Misty</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right column: recommendations + learning -->
+        <div>
+          <div class="card">
+            <h3 data-i18n="battle.recs">🎯 Recommended actions</h3>
+            <div id="verdict" class="verdict"></div>
+            <div id="recs"></div>
+          </div>
+
+          <div class="card">
+            <h3 data-i18n="battle.logTitle">📝 Log what the opponent does</h3>
+            <p class="small" data-i18n="battle.logHint">Each thing you record sharpens the advice above.</p>
+            <div class="log-controls">
+              <div><label class="fld" data-i18n="battle.usedMove">Opponent used move</label><input id="logMove" list="moveList" placeholder="e.g. Brave Bird" /></div>
+              <button id="logMoveBtn" data-i18n="battle.record">Record</button>
+            </div>
+            <div class="log-controls">
+              <div><label class="fld" data-i18n="battle.abilityRevealed">Ability revealed</label><input id="logAbility" list="abilityList" placeholder="e.g. Sturdy" /></div>
+              <button id="logAbilityBtn" data-i18n="battle.record">Record</button>
+            </div>
+            <div class="log-controls">
+              <div><label class="fld" data-i18n="battle.itemRevealed">Item revealed</label><input id="logItem" list="itemList" placeholder="e.g. Leftovers" /></div>
+              <button id="logItemBtn" data-i18n="battle.record">Record</button>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+              <button id="logNoItem" class="mini ghost" data-i18n="battle.noItem">Mark opp: no item</button>
+              <span id="oppMegaWrap"></span>
+            </div>
+            <div id="log" class="log"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pokémon picker modal -->
+  <div id="pickerModal" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="row1">
+          <h3 data-i18n="picker.title">Choose a Pokémon</h3>
+          <input id="pickerSearch" data-i18n-ph="picker.search" placeholder="Search name…" />
+          <span id="pickerCount" class="picker-count"></span>
+          <button id="pickerClose" class="mini ghost">✕</button>
+        </div>
+        <div id="pickerTypes" class="type-filter"></div>
+        <div class="small" data-i18n="picker.hint">Tip: pick two types to find dual-type Pokémon (e.g. Dragon + Ground = Garchomp).</div>
+      </div>
+      <div id="pickerGrid" class="picker-grid"></div>
+    </div>
+  </div>
+
+  <!-- Native autocomplete sources -->
+  <datalist id="speciesList"></datalist>
+  <datalist id="moveList"></datalist>
+  <datalist id="itemList"></datalist>
+  <datalist id="abilityList"></datalist>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
