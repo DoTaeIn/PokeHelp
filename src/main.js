@@ -75,6 +75,8 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
     'w.none': '없음', 'w.rain': '비', 'w.sun': '쨍쨍햇살', 'w.sand': '모래바람', 'w.snow': '싸라기눈',
     'tr.electric': '일렉트릭필드', 'tr.grassy': '그래스필드', 'tr.psychic': '사이코필드', 'tr.misty': '미스트필드',
     'side.you': '나', 'side.them': '상대',
+    'battle.myMove': '내 기술', 'battle.result': '결과', 'battle.succeeded': '성공', 'battle.failed': '빗나감/실패',
+    'battle.saveFight': '💾 배틀 기록 저장', '(missed/failed)': '(빗나감/실패)', 'Delete': '삭제',
     'picker.title': '포켓몬 선택', 'picker.search': '이름 검색…', 'All': '전체', 'No matches.': '결과 없음.',
     'picker.hint': '팁: 타입을 2개 고르면 복합 타입 포켓몬을 찾을 수 있어요 (예: 드래곤 + 땅 = 한카리아스).',
   };
@@ -455,7 +457,7 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
     });
     const oppMons = setup.oppTeam.filter((o) => o.species && E.species(o.species)).map((o) => E.Opponent.create(o.species, { level: o.level || 50 }));
     if (!myMons.length || !oppMons.length) { alert(t('Add at least one valid Pokémon on each side.')); return; }
-    battle = { format: 'singles', myMons, oppMons, myIdx: 0, oppIdx: 0, field: {}, log: [], events: [], megaUsedMine: false, megaUsedOpp: false };
+    battle = { format: 'singles', myMons, oppMons, myIdx: 0, oppIdx: 0, field: {}, log: [], megaUsedMine: false, megaUsedOpp: false };
     store.save(setup);
     showView('battle');
     renderBattle();
@@ -737,11 +739,20 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
   }
 
   // ================= learning log =================
-  function logEvent(text) { battle.log.unshift(`▸ ${text}`); renderLog(); }
+  // A log entry = { text, undo?, event? }. undo reverts the state change so a
+  // mis-logged action can be deleted cleanly; event is the structured record for export.
+  function logEvent(text, undo) { battle.log.unshift({ text: `▸ ${text}`, undo }); renderLog(); }
   function renderLog() {
     const l = $('log'); l.innerHTML = '';
-    battle.log.forEach((line) => l.appendChild(el('div', null, line)));
-    if (!battle.log.length) l.appendChild(el('div', null, t('Nothing logged yet.')));
+    if (!battle.log.length) { l.appendChild(el('div', null, t('Nothing logged yet.'))); return; }
+    battle.log.forEach((entry, i) => {
+      const row = el('div', 'log-row');
+      row.appendChild(el('span', null, entry.text));
+      const x = el('button', 'mini ghost log-del', '✕'); x.title = t('Delete');
+      x.onclick = () => { if (entry.undo) entry.undo(); battle.log.splice(i, 1); renderBattle(); };
+      row.appendChild(x);
+      l.appendChild(row);
+    });
   }
   function oppName() { return loc('species', E.Opponent.effectiveSpeciesId(oppActive())); }
   function myName() { return loc('species', myActive().speciesId); }
@@ -751,9 +762,9 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
     target.status = move.status;
     return true;
   }
-  function recordEvent(text, event) {
-    battle.events.unshift({ turn: battle.events.length + 1, text, ...event });
-    logEvent(text);
+  function recordEvent(text, event, undo) {
+    battle.log.unshift({ text: `▸ ${text}`, undo, event });
+    renderLog();
   }
 
   function bindLog() {
@@ -761,40 +772,80 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
       const name = resolveInput('moves', $('logMyMove').value); const mv = E.move(name);
       if (!mv) return alert(t('Unknown move') + ': ' + $('logMyMove').value);
       const succeeded = $('logMyMoveResult').value === 'success';
-      const applied = succeeded && applyMoveStatus(mv, oppActive());
+      const o = oppActive();
+      const applied = succeeded && applyMoveStatus(mv, o);
       $('logMyMove').value = '';
-      const result = !succeeded ? ' (missed / failed)' : applied ? ` -> ${t(statusLabel(mv.status))}` : '';
-      recordEvent(`${myName()}: ${loc('moves', mv.name)}${result}`, { actor: 'me', kind: 'move', moveId: E.toID(mv.name), succeeded });
+      const result = !succeeded ? ' ' + t('(missed/failed)') : applied ? ` → ${t(statusLabel(mv.status))}` : '';
+      recordEvent(`${myName()}: ${loc('moves', mv.name)}${result}`,
+        { actor: 'me', kind: 'move', moveId: E.toID(mv.name), succeeded },
+        applied ? () => { o.status = null; } : null);
       renderOppState(); recompute();
     };
     $('logMoveBtn').onclick = () => {
       const name = resolveInput('moves', $('logMove').value); const mv = E.move(name);
       if (!mv) return alert(t('Unknown move') + ': ' + $('logMove').value);
       const succeeded = $('logOppMoveResult').value === 'success';
-      E.Opponent.addMove(oppActive(), mv.name); $('logMove').value = '';
-      const applied = succeeded && applyMoveStatus(mv, myActive());
-      const result = !succeeded ? ' (missed / failed)' : applied ? ` -> ${t(statusLabel(mv.status))}` : '';
-      recordEvent(`${oppName()}: ${loc('moves', mv.name)}${result}`, { actor: 'opponent', kind: 'move', moveId: E.toID(mv.name), succeeded });
+      const o = oppActive(); const me = myActive(); const id = E.toID(mv.name);
+      const added = !o.knownMoves.includes(id);
+      E.Opponent.addMove(o, mv.name); $('logMove').value = '';
+      const applied = succeeded && applyMoveStatus(mv, me);
+      const result = !succeeded ? ' ' + t('(missed/failed)') : applied ? ` → ${t(statusLabel(mv.status))}` : '';
+      recordEvent(`${oppName()}: ${loc('moves', mv.name)}${result}`,
+        { actor: 'opponent', kind: 'move', moveId: id, succeeded },
+        () => { if (added) { const j = o.knownMoves.indexOf(id); if (j >= 0) o.knownMoves.splice(j, 1); } if (applied) me.status = null; });
       renderMyState(); renderOppState(); recompute();
     };
     $('logAbilityBtn').onclick = () => {
       const name = resolveInput('abilities', $('logAbility').value); const ab = E.ability(name);
       if (!ab) return alert(t('Unknown ability') + ': ' + $('logAbility').value);
-      E.Opponent.revealAbility(oppActive(), ab.name); $('logAbility').value = '';
-      logEvent(`${oppName()}: ${loc('abilities', ab.name)}`); renderOppState(); recompute();
+      const o = oppActive(); const prev = o.revealed.ability;
+      E.Opponent.revealAbility(o, ab.name); $('logAbility').value = '';
+      logEvent(`${oppName()}: ${loc('abilities', ab.name)}`, () => { o.revealed.ability = prev; }); renderOppState(); recompute();
     };
     $('logItemBtn').onclick = () => {
       const name = resolveInput('items', $('logItem').value); const it = E.item(name);
       if (!it) return alert(t('Unknown item') + ': ' + $('logItem').value);
-      E.Opponent.revealItem(oppActive(), it.name); $('logItem').value = '';
-      logEvent(`${oppName()}: ${loc('items', it.name)}`); renderOppState(); recompute();
+      const o = oppActive(); const prev = o.revealed.item;
+      E.Opponent.revealItem(o, it.name); $('logItem').value = '';
+      logEvent(`${oppName()}: ${loc('items', it.name)}`, () => { o.revealed.item = prev; }); renderOppState(); recompute();
     };
     $('logNoItem').onclick = () => {
-      E.Opponent.revealItem(oppActive(), null);
-      logEvent(`${oppName()}: ${t('None')}`); renderOppState(); recompute();
+      const o = oppActive(); const prev = o.revealed.item;
+      E.Opponent.revealItem(o, null);
+      logEvent(`${oppName()}: ${t('None')}`, () => { o.revealed.item = prev; }); renderOppState(); recompute();
     };
+    $('saveFightBtn').onclick = saveFight;
     $('fldWeather').onchange = recompute;
     $('fldTerrain').onchange = recompute;
+  }
+
+  // Export the current battle (opponents' revealed sets + the action log) to a
+  // JSON file, and append it to localStorage history for later analysis.
+  function saveFight() {
+    if (!battle) return;
+    const rec = {
+      date: new Date().toISOString(),
+      format: battle.format,
+      myTeam: battle.myMons.map((m) => m.raw.species),
+      opponents: battle.oppMons.map((o) => ({
+        species: o.species,
+        ability: o.revealed.ability ? E.ability(o.revealed.ability)?.name : null,
+        item: o.revealed.item ? (o.revealed.item === 'none' ? 'None' : E.item(o.revealed.item)?.name) : null,
+        mega: !!o.megaEvolved,
+        moves: o.knownMoves.map((id) => E.move(id)?.name || id),
+      })),
+      events: battle.log.filter((e) => e.event).map((e) => e.event).reverse(), // chronological
+      log: battle.log.map((e) => e.text).reverse(),
+    };
+    try {
+      const h = JSON.parse(localStorage.getItem('pochamps_history') || '[]');
+      h.push(rec); localStorage.setItem('pochamps_history', JSON.stringify(h));
+    } catch { /* history is best-effort */ }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2)], { type: 'application/json' }));
+    a.download = `pochamps-fight-${rec.date.slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
   }
 
   // ================= nav =================
