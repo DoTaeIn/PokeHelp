@@ -42,7 +42,16 @@ opponent *could* still be hiding and narrowing it down as the game goes on.
 
 ## Running it
 
-This is a [Vite](https://vitejs.dev) project.
+**Windows — easiest:** double-click **`run.bat`**. It checks that Node.js is installed (offers to
+install the LTS via `winget` if not), runs `npm install` on first use, then gives you a menu:
+
+```
+[1] Dev server (hot reload)   [2] Build (dist/)   [3] Preview build   [4] Rebuild data   [Q] Quit
+```
+
+Pick **1** and open the printed URL (http://localhost:5173) in your browser.
+
+**Any platform / manual:** this is a [Vite](https://vitejs.dev) project.
 
 ```bash
 npm install      # one-time
@@ -50,6 +59,9 @@ npm run dev      # local dev server with hot reload (http://localhost:5173)
 npm run build    # production build into dist/
 npm run preview  # serve the production build locally
 ```
+
+Requirements: Node.js 18+ (20+ recommended) and npm. Nothing else — no database, no API keys;
+all data is bundled. Only sprite images are fetched from the network.
 
 ## Deploying
 
@@ -63,20 +75,28 @@ on any static host:
 
 ## How to use
 
+The app has two tabs at the top: **1 · Team Setup** and **2 · Battle**. Language (English / 한국어)
+is in the top-right.
+
 1. **Team Setup**
    - *Your team:* pick each Pokémon and fill in ability, item, nature, EVs, and 4 moves (use the 🔍 picker).
    - *Opponent team:* enter species only (up to 6 — they bring 3). You don't know their sets yet.
-   - Click **Start Battle**.
+   - **Save teams** stores both teams in your browser, so they're still there next time you open
+     the page. Everything is local — nothing is uploaded.
+   - Click **Start Battle →**.
 2. **Battle**
-   - Pick who's active on each side.
-   - The **Recommended actions** panel ranks every move and switch with a score, damage %,
+   - Pick who's active on each side, and set the field (weather, terrain, screens).
+   - The **🎯 Recommended actions** panel ranks every move and switch with a score, damage %,
      KO chance, speed verdict, and warnings (e.g. "Blocked if it has Levitate",
-     "Focus Sash could let it survive").
+     "Focus Sash could let it survive"). Read the top row, play it.
    - Keep the battle state current: set HP, stat boosts, and status for both sides.
    - **Mega Evolve** your active Pokémon (if it holds a Mega Stone) with the ⚡ button.
 3. **Learning loop** — the whole point
-   - Every time the opponent does something, log it: the move it used, an ability or item
-     that got revealed, or a Mega Evolution. Each entry immediately sharpens the advice above.
+   - Use the **📝 Log what the opponent does** panel every turn. Record the move they used (and
+     its result), an **ability revealed**, an **item revealed**, or **Mark opp: no item** when a
+     Knock Off / Trick shows they're holding nothing. Your own move goes in the same panel.
+   - Each entry immediately re-ranks the advice above: revealing a move or item rules out
+     candidate sets, which tightens the speed and damage reads.
    - By late game the advisor knows almost everything about their set and its calls get very precise.
 
 ## How the advice is computed

@@ -139,7 +139,7 @@ const O = () => Engine.Opponent;
       const mv = Engine.move(mvId);
       if (!mv) continue;
       if (mv.category === 'Status') {
-        actions.push(scoreStatusMove(mv, sv, threat));
+        actions.push(scoreStatusMove(mv, sv, threat, opp, myActive));
         continue;
       }
       const em = evalMove(myActive, opp, mv, field);
@@ -186,20 +186,43 @@ const O = () => Engine.Opponent;
     return { ...em, firstStrike: fs, score: round1(score), reason };
   }
 
-  function scoreStatusMove(mv, sv, threat) {
-    // Modest baseline; setup/status is situational. Slightly better if we're safe.
-    let score = 18;
-    if (threat.koChance > 0.5) score -= 10; // risky to set up into a KO threat
-    const setup = /(Swords Dance|Nasty Plot|Dragon Dance|Calm Mind|Bulk Up|Quiver Dance|Shell Smash|Iron Defense|Agility)/i.test(mv.name);
-    if (setup && threat.pct[1] < 45) score += 22;
-    const hazard = /(Stealth Rock|Spikes|Toxic Spikes|Sticky Web)/i.test(mv.name);
-    if (hazard) score += 8;
+  function mkStatus(mv, score, reason, blocked) {
     return {
       type: 'move', name: mv.name, moveId: Engine.toID(mv.name), category: 'Status',
       isStatus: true, priority: mv.priority || 0, dmgPct: [0, 0], koChance: 0, immuneChance: 0,
-      warnings: [], score: round1(score),
-      reason: setup ? 'Setup move — good only if you can survive the turn.' : (mv.shortDesc || 'Status move.'),
+      warnings: [], score: round1(score), reason, blocked: !!blocked,
     };
+  }
+  // Why an inflicted status can't land (already statused / type-immune), or null.
+  function statusBlocked(mv, opp) {
+    if (opp.status) return 'Target already has a status condition.';
+    const types = O().effectiveDex(opp).types;
+    if (mv.flags && mv.flags.powder && types.includes('Grass')) return 'Grass types are immune to powder moves.';
+    const s = mv.status;
+    if (s === 'brn' && types.includes('Fire')) return 'Fire types cannot be burned.';
+    if ((s === 'psn' || s === 'tox') && (types.includes('Poison') || types.includes('Steel'))) return 'Poison/Steel types cannot be poisoned.';
+    if (s === 'par' && types.includes('Electric')) return 'Electric types cannot be paralyzed.'; // ponytail: T-Wave; ignores Stun Spore edge
+    return null;
+  }
+  function scoreStatusMove(mv, sv, threat, opp, myActive) {
+    // Setup move (raises own stats): worthless once you're already boosted / maxed.
+    const selfBoost = mv.boosts && mv.target === 'self' && Object.values(mv.boosts).some((v) => v > 0);
+    if (selfBoost) {
+      const cur = (myActive && myActive.boosts) || {};
+      const raising = Object.keys(mv.boosts).filter((k) => mv.boosts[k] > 0);
+      if (!raising.some((k) => (cur[k] || 0) < 6)) return mkStatus(mv, -20, 'Already at max boost — cannot raise further.', true);
+      const already = Math.max(0, ...raising.map((k) => cur[k] || 0));
+      const score = 18 + (threat.pct[1] < 45 ? 22 : 0) - (threat.koChance > 0.5 ? 10 : 0) - already * 14;
+      return mkStatus(mv, score, 'Setup move — good only if you can survive the turn.');
+    }
+    // Status-inflicting move: skip if redundant or the target is immune.
+    if (mv.status) {
+      const blocked = statusBlocked(mv, opp);
+      if (blocked) return mkStatus(mv, -20, blocked, true);
+    }
+    let score = 18 - (threat.koChance > 0.5 ? 10 : 0);
+    if (/(Stealth Rock|Spikes|Toxic Spikes|Sticky Web)/i.test(mv.name)) score += 8;
+    return mkStatus(mv, score, mv.shortDesc || 'Status move.');
   }
 
   function scoreSwitch(b, opp, field) {

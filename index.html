@@ -93,9 +93,15 @@
 
           <div class="card">
             <h3 data-i18n="battle.logTitle">📝 Log what the opponent does</h3>
-            <p class="small" data-i18n="battle.logHint">Each thing you record sharpens the advice above.</p>
+            <p class="small" data-i18n="battle.logHint">Record actions by both players and whether they worked. The next recommendation always uses this battle state.</p>
+            <div class="log-controls">
+              <div><label class="fld">Your move</label><input id="logMyMove" list="moveList" placeholder="e.g. Spore" /></div>
+              <div class="log-result"><label class="fld">Result</label><select id="logMyMoveResult"><option value="success">Succeeded</option><option value="failed">Missed / failed</option></select></div>
+              <button id="logMyMoveBtn">Record</button>
+            </div>
             <div class="log-controls">
               <div><label class="fld" data-i18n="battle.usedMove">Opponent used move</label><input id="logMove" list="moveList" placeholder="e.g. Brave Bird" /></div>
+              <div class="log-result"><label class="fld">Result</label><select id="logOppMoveResult"><option value="success">Succeeded</option><option value="failed">Missed / failed</option></select></div>
               <button id="logMoveBtn" data-i18n="battle.record">Record</button>
             </div>
             <div class="log-controls">

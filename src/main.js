@@ -1,7 +1,7 @@
 /* Pochamps UI. */
 import './style.css';
 import { Engine as E } from './engine/index.js';
-import { GAME_DATA as D, I18N_KO } from './data/index.js';
+import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
 
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -101,6 +101,7 @@ import { GAME_DATA as D, I18N_KO } from './data/index.js';
     haze: '모든 랭크 변화를 초기화.', whirlwind: '상대를 강제 교체.', roar: '상대를 강제 교체.', wish: '다음 턴에 HP 회복.', healbell: '팀의 상태이상 회복.', aromatherapy: '팀의 상태이상 회복.',
   };
   function statusReason(a) {
+    if (a.blocked) return locReason(a.reason || '');   // show why it won't work, not the generic effect
     if (LANG.cur === 'ko' && a.moveId && STATUS_DESC_KO[a.moveId]) return STATUS_DESC_KO[a.moveId];
     return locReason(a.reason || '');
   }
@@ -109,6 +110,12 @@ import { GAME_DATA as D, I18N_KO } from './data/index.js';
   // Applied in order; numbers and proper nouns are left intact.
   const PHRASE_KO = [
     ['Setup move — good only if you can survive the turn.', '랭크업 기술 — 이 턴을 버틸 수 있을 때만 사용.'],
+    ['Already at max boost — cannot raise further.', '이미 랭크 최대 — 더 못 올림.'],
+    ['Target already has a status condition.', '상대가 이미 상태이상.'],
+    ['Grass types are immune to powder moves.', '풀 타입은 가루 기술 무효.'],
+    ['Fire types cannot be burned.', '불꽃 타입은 화상 무효.'],
+    ['Poison/Steel types cannot be poisoned.', '독/강철 타입은 독 무효.'],
+    ['Electric types cannot be paralyzed.', '전기 타입은 마비 무효.'],
     ['No effect on this target.', '이 대상에게 효과 없음.'],
     ['Threat estimated (their moves unknown)', '위협은 추정치 (상대 기술 미확인)'],
     ['Focus Sash could let it survive with 1 HP', '기합의띠로 HP 1 남기고 버틸 수 있음'],
@@ -335,8 +342,17 @@ import { GAME_DATA as D, I18N_KO } from './data/index.js';
     // Row 4: moves
     const mvWrap = el('div'); mvWrap.style.marginTop = '10px';
     mvWrap.appendChild(labelEl(t('Moves')));
+    // Restrict move autocomplete to what this species can actually learn (gen 9).
+    const learn = s.species && LEARNSETS[E.toID(s.species)];
+    let listId = 'moveList';
+    if (learn && learn.length) {
+      listId = 'ml-' + i;
+      const dl = el('datalist'); dl.id = listId;
+      for (const mid of learn) { const o = document.createElement('option'); o.value = loc('moves', mid); dl.appendChild(o); }
+      box.appendChild(dl);
+    }
     const m4 = el('div', 'moves4');
-    for (let j = 0; j < 4; j++) m4.appendChild(nameInput('moves', s.moves[j] || '', (v) => (s.moves[j] = v)));
+    for (let j = 0; j < 4; j++) m4.appendChild(nameInput('moves', s.moves[j] || '', (v) => (s.moves[j] = v), listId));
     mvWrap.appendChild(m4);
     box.appendChild(mvWrap);
     return box;
@@ -405,8 +421,8 @@ import { GAME_DATA as D, I18N_KO } from './data/index.js';
   // Name input that shows the localized name, resolves typed English/Korean back
   // to the canonical English name, and uses the localized datalist.
   const LIST_FOR = { species: 'speciesList', moves: 'moveList', items: 'itemList', abilities: 'abilityList' };
-  function nameInput(kind, val, onChange) {
-    const i = el('input'); i.setAttribute('list', LIST_FOR[kind]);
+  function nameInput(kind, val, onChange, listId) {
+    const i = el('input'); i.setAttribute('list', listId || LIST_FOR[kind]);
     i.value = val ? loc(kind, val) : '';
     i.addEventListener('change', () => onChange(resolveInput(kind, i.value)));
     return i;
@@ -439,7 +455,7 @@ import { GAME_DATA as D, I18N_KO } from './data/index.js';
     });
     const oppMons = setup.oppTeam.filter((o) => o.species && E.species(o.species)).map((o) => E.Opponent.create(o.species, { level: o.level || 50 }));
     if (!myMons.length || !oppMons.length) { alert(t('Add at least one valid Pokémon on each side.')); return; }
-    battle = { myMons, oppMons, myIdx: 0, oppIdx: 0, field: {}, log: [], megaUsedMine: false, megaUsedOpp: false };
+    battle = { format: 'singles', myMons, oppMons, myIdx: 0, oppIdx: 0, field: {}, log: [], events: [], megaUsedMine: false, megaUsedOpp: false };
     store.save(setup);
     showView('battle');
     renderBattle();
@@ -523,8 +539,8 @@ import { GAME_DATA as D, I18N_KO } from './data/index.js';
     const m = myActive(); const wrap = $('myState'); wrap.innerHTML = '';
     wrap.appendChild(monTitle(m.speciesId, m.isMega));
     wrap.appendChild(typeChips(m.types, null));
-    // HP shown as a percentage (internal curHP stays absolute for the calc).
-    wrap.appendChild(hpControlPct(Math.round((m.curHP / m.maxHP) * 100), (p) => { m.curHP = Math.max(0, Math.round((m.maxHP * p) / 100)); recompute(); renderMyState(); }));
+    // My own HP as an absolute number (I know it exactly in-game). Opponent stays %.
+    wrap.appendChild(hpControlNum(m.curHP, m.maxHP, (hp) => { m.curHP = hp; recompute(); renderMyState(); }));
     wrap.appendChild(boostRow(m.boosts, () => recompute()));
     wrap.appendChild(statusRow(m.status, (v) => { m.status = v || null; recompute(); }));
     const btnRow = el('div'); btnRow.style.marginTop = '8px'; btnRow.style.display = 'flex'; btnRow.style.gap = '8px'; btnRow.style.flexWrap = 'wrap';
@@ -601,6 +617,18 @@ import { GAME_DATA as D, I18N_KO } from './data/index.js';
   }
   function chip(text, cls) { return el('span', 'chip ' + (cls || ''), text); }
 
+  function hpControlNum(cur, max, onChange) {
+    const d = el('div', 'statline');
+    d.appendChild(el('span', 'lbl', 'HP'));
+    const bar = el('div', 'hpbar'); const fill = el('div'); bar.appendChild(fill);
+    const pct = Math.max(0, Math.min(100, (cur / max) * 100));
+    fill.style.width = pct + '%'; bar.className = 'hpbar' + (pct < 20 ? ' low' : pct < 50 ? ' mid' : '');
+    d.appendChild(bar);
+    const inp = el('input'); inp.type = 'number'; inp.value = Math.round(cur); inp.min = 0; inp.max = max; inp.style.width = '70px';
+    inp.addEventListener('change', () => onChange(Math.max(0, Math.min(max, +inp.value))));
+    d.appendChild(inp); d.appendChild(el('span', 'small', '/ ' + max));
+    return d;
+  }
   function hpControlPct(pct, onChange) {
     const d = el('div', 'statline');
     d.appendChild(el('span', 'lbl', t('HP %')));
@@ -716,13 +744,38 @@ import { GAME_DATA as D, I18N_KO } from './data/index.js';
     if (!battle.log.length) l.appendChild(el('div', null, t('Nothing logged yet.')));
   }
   function oppName() { return loc('species', E.Opponent.effectiveSpeciesId(oppActive())); }
+  function myName() { return loc('species', myActive().speciesId); }
+  function statusLabel(status) { return (STATUSES.find(([id]) => id === status) || ['', status])[1]; }
+  function applyMoveStatus(move, target) {
+    if (!move.status || target.status) return false;
+    target.status = move.status;
+    return true;
+  }
+  function recordEvent(text, event) {
+    battle.events.unshift({ turn: battle.events.length + 1, text, ...event });
+    logEvent(text);
+  }
 
   function bindLog() {
+    $('logMyMoveBtn').onclick = () => {
+      const name = resolveInput('moves', $('logMyMove').value); const mv = E.move(name);
+      if (!mv) return alert(t('Unknown move') + ': ' + $('logMyMove').value);
+      const succeeded = $('logMyMoveResult').value === 'success';
+      const applied = succeeded && applyMoveStatus(mv, oppActive());
+      $('logMyMove').value = '';
+      const result = !succeeded ? ' (missed / failed)' : applied ? ` -> ${t(statusLabel(mv.status))}` : '';
+      recordEvent(`${myName()}: ${loc('moves', mv.name)}${result}`, { actor: 'me', kind: 'move', moveId: E.toID(mv.name), succeeded });
+      renderOppState(); recompute();
+    };
     $('logMoveBtn').onclick = () => {
       const name = resolveInput('moves', $('logMove').value); const mv = E.move(name);
       if (!mv) return alert(t('Unknown move') + ': ' + $('logMove').value);
+      const succeeded = $('logOppMoveResult').value === 'success';
       E.Opponent.addMove(oppActive(), mv.name); $('logMove').value = '';
-      logEvent(`${oppName()}: ${loc('moves', mv.name)}`); renderOppState(); recompute();
+      const applied = succeeded && applyMoveStatus(mv, myActive());
+      const result = !succeeded ? ' (missed / failed)' : applied ? ` -> ${t(statusLabel(mv.status))}` : '';
+      recordEvent(`${oppName()}: ${loc('moves', mv.name)}${result}`, { actor: 'opponent', kind: 'move', moveId: E.toID(mv.name), succeeded });
+      renderMyState(); renderOppState(); recompute();
     };
     $('logAbilityBtn').onclick = () => {
       const name = resolveInput('abilities', $('logAbility').value); const ab = E.ability(name);

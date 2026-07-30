@@ -2,5 +2,6 @@
 import GAME_DATA from './gamedata.json';
 import GAME_SETS from './sets.json';
 import I18N_KO from './i18n_ko.json';
+import LEARNSETS from './learnsets.json';
 
-export { GAME_DATA, GAME_SETS, I18N_KO };
+export { GAME_DATA, GAME_SETS, I18N_KO, LEARNSETS };
