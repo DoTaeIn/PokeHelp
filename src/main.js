@@ -77,6 +77,7 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
     'side.you': '나', 'side.them': '상대',
     'battle.myMove': '내 기술', 'battle.result': '결과', 'battle.succeeded': '성공', 'battle.failed': '빗나감/실패',
     'battle.saveFight': '💾 배틀 기록 저장', '(missed/failed)': '(빗나감/실패)', 'Delete': '삭제',
+    'Bring 3': '출전 3마리 선택',
     'picker.title': '포켓몬 선택', 'picker.search': '이름 검색…', 'All': '전체', 'No matches.': '결과 없음.',
     'picker.hint': '팁: 타입을 2개 고르면 복합 타입 포켓몬을 찾을 수 있어요 (예: 드래곤 + 땅 = 한카리아스).',
   };
@@ -457,6 +458,9 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
     });
     const oppMons = setup.oppTeam.filter((o) => o.species && E.species(o.species)).map((o) => E.Opponent.create(o.species, { level: o.level || 50 }));
     if (!myMons.length || !oppMons.length) { alert(t('Add at least one valid Pokémon on each side.')); return; }
+    // Champions brings 3 of up to 6 — default the first 3 as brought; user tweaks.
+    myMons.forEach((m, i) => (m.brought = i < 3));
+    oppMons.forEach((o, i) => (o.brought = i < 3));
     battle = { format: 'singles', myMons, oppMons, myIdx: 0, oppIdx: 0, field: {}, log: [], megaUsedMine: false, megaUsedOpp: false };
     store.save(setup);
     showView('battle');
@@ -472,12 +476,45 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
 
   // ================= BATTLE view =================
   function renderBattle() {
+    normalizeActive();
+    renderBring(battle.myMons, 'myBring', () => (battle.myIdx = firstBrought(battle.myMons)));
+    renderBring(battle.oppMons, 'oppBring', () => (battle.oppIdx = firstBrought(battle.oppMons)));
     renderPickers();
     renderMyState();
     renderOppState();
     renderOppMega();
     renderLog();
     recompute();
+  }
+
+  // ---- "bring 3 of 6" team-preview selection ----
+  function firstBrought(mons) {
+    let i = mons.findIndex((m) => m.brought && !m.fainted);
+    if (i < 0) i = mons.findIndex((m) => m.brought);
+    return i < 0 ? 0 : i;
+  }
+  function normalizeActive() {
+    if (!battle.myMons[battle.myIdx] || !battle.myMons[battle.myIdx].brought) battle.myIdx = firstBrought(battle.myMons);
+    if (!battle.oppMons[battle.oppIdx] || !battle.oppMons[battle.oppIdx].brought) battle.oppIdx = firstBrought(battle.oppMons);
+  }
+  function renderBring(mons, containerId) {
+    const c = $(containerId); c.innerHTML = '';
+    if (mons.length <= 3) return; // nothing to choose
+    const broughtCount = mons.filter((m) => m.brought).length;
+    c.appendChild(el('div', 'small', t('Bring 3') + ` (${broughtCount}/3)`));
+    const row = el('div', 'mon-pick');
+    mons.forEach((m) => {
+      const b = el('button', 'bring-chip' + (m.brought ? ' active' : ''));
+      b.appendChild(spriteImg(m.speciesId, 'sprite-xs'));
+      b.appendChild(el('span', null, loc('species', m.speciesId)));
+      b.onclick = () => {
+        if (!m.brought && broughtCount >= 3) return; // exactly 3 allowed
+        m.brought = !m.brought;
+        renderBattle();
+      };
+      row.appendChild(b);
+    });
+    c.appendChild(row);
   }
 
   // Opponent Mega-Evolve control, shown in the "log opponent actions" area.
@@ -519,9 +556,9 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
   }
   function renderPickers() {
     const mp = $('myPick'); mp.innerHTML = '';
-    battle.myMons.forEach((m, i) => mp.appendChild(pickButton(m.speciesId, i === battle.myIdx, m.fainted, () => { battle.myIdx = i; renderBattle(); })));
+    battle.myMons.forEach((m, i) => { if (m.brought) mp.appendChild(pickButton(m.speciesId, i === battle.myIdx, m.fainted, () => { battle.myIdx = i; renderBattle(); })); });
     const op = $('oppPick'); op.innerHTML = '';
-    battle.oppMons.forEach((o, i) => op.appendChild(pickButton(E.Opponent.effectiveSpeciesId(o), i === battle.oppIdx, o.fainted, () => { battle.oppIdx = i; renderBattle(); })));
+    battle.oppMons.forEach((o, i) => { if (o.brought) op.appendChild(pickButton(E.Opponent.effectiveSpeciesId(o), i === battle.oppIdx, o.fainted, () => { battle.oppIdx = i; renderBattle(); })); });
   }
 
   function myActive() { return battle.myMons[battle.myIdx]; }
@@ -672,8 +709,8 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
     return d;
   }
 
-  function autoAdvanceMine() { const i = battle.myMons.findIndex((m) => !m.fainted); if (i >= 0) battle.myIdx = i; }
-  function autoAdvanceOpp() { const i = battle.oppMons.findIndex((o) => !o.fainted); if (i >= 0) battle.oppIdx = i; }
+  function autoAdvanceMine() { const i = battle.myMons.findIndex((m) => m.brought && !m.fainted); if (i >= 0) battle.myIdx = i; }
+  function autoAdvanceOpp() { const i = battle.oppMons.findIndex((o) => o.brought && !o.fainted); if (i >= 0) battle.oppIdx = i; }
 
   // ================= recommendations =================
   function readField() {
@@ -684,7 +721,7 @@ import { GAME_DATA as D, I18N_KO, LEARNSETS } from './data/index.js';
   function recompute() {
     const m = myActive(); const o = oppActive();
     if (!m || !o || m.fainted) { $('recs').innerHTML = '<div class="empty">' + t('Pick an active Pokémon.') + '</div>'; return; }
-    const bench = battle.myMons.filter((x, i) => i !== battle.myIdx && !x.fainted);
+    const bench = battle.myMons.filter((x, i) => i !== battle.myIdx && x.brought && !x.fainted);
     const res = E.Recommend.analyze({ myActive: m, bench, opp: o, field: readField() });
     renderVerdict(res);
     renderRecs(res);

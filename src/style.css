@@ -132,6 +132,10 @@ label.fld { display: block; font-size: 11px; color: var(--muted); margin: 0 0 3p
 .log-result select { min-width: 0; }
 .log { max-height: 180px; overflow-y: auto; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
 .log div { padding: 2px 0; }
+.bring-sel { margin-bottom: 8px; }
+.bring-sel .small { margin-bottom: 4px; }
+.bring-chip { display: flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px; opacity: .45; }
+.bring-chip.active { opacity: 1; border-color: var(--accent); }
 .log-row { display: flex; align-items: center; gap: 6px; }
 .log-row > span { flex: 1; }
 .log-del { padding: 0 6px; line-height: 1.6; opacity: .5; }
