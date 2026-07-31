@@ -1,4 +1,4 @@
-# PokeHelp — Pokémon Battle Advisor
+# PokeHelp V0.1 — Pokémon Battle Advisor
 
 A browser tool that helps you win **Pokémon Champions** battles. Built for the game's current
 rules: **Singles**, **Mega Evolution only** (the launch gimmick), and Champions' restricted
