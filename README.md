@@ -1,4 +1,4 @@
-# Pochamps — Pokémon Battle Advisor
+# PokeHelp — Pokémon Battle Advisor
 
 A browser tool that helps you win **Pokémon Champions** battles. Built for the game's current
 rules: **Singles**, **Mega Evolution only** (the launch gimmick), and Champions' restricted
@@ -6,6 +6,20 @@ item/nature pools. You enter your team fully and the opponent's team by species 
 the battle you log what the opponent does — moves used, ability/item revealed, Mega Evolution —
 and the advisor tells you the best move (or switch) each turn, reasoning over everything the
 opponent *could* still be hiding and narrowing it down as the game goes on.
+
+Vanilla-JS + Vite. Runs entirely in the browser (installable PWA, works offline). No backend,
+no accounts, no tracking — your teams are saved only in your own browser.
+
+## Features at a glance
+
+- 🎯 Per-turn **move/switch recommendation** with damage %, KO chance, speed read, and risk warnings
+- 🕵️ **Uncertainty engine** — narrows the opponent's hidden ability/item/spread as info is revealed
+- 🔮 **Move prediction** from a bundled competitive-set database (before they reveal anything)
+- ⚡ **Mega Evolution** modelled for both sides (stats/typing/ability swap)
+- 🖼️ **Visual Pokémon picker** — search by name (EN/KO) and filter by one or two types, with sprites
+- 🇬🇧 / 🇰🇷 **English & Korean** UI and names (matches the Korean version of the game)
+- 📝 **Battle log** with per-entry undo/delete and a **fight-log export** (JSON) for later analysis
+- 🧢 **Bring 3 of 6** team-preview selection per side
 
 ## Matches Pokémon Champions' systems
 
@@ -35,6 +49,8 @@ opponent *could* still be hiding and narrowing it down as the game goes on.
 - Click the **🔍 button** next to any species field to open a **visual picker**: filter by **type**,
   search by name (English or Korean), and click the picture to select. No more guessing from a name.
 - Filter by **multiple types at once** (AND) — pick 드래곤 + 땅 to find Garchomp.
+- Each team slot's **move autocomplete is limited to that species' learnset** (gen-9 legal), so you
+  can't accidentally give a Pokémon a move it can't learn.
 - Sprites load from Pokémon Showdown's sprite server. The app is a PWA: once loaded it works
   offline (app shell is precached), and sprites are cached after first view. To make sprites
   fully offline from the start, download a sprite set and point `SPRITE_BASE` in
@@ -93,10 +109,15 @@ is in the top-right.
    - **Mega Evolve** your active Pokémon (if it holds a Mega Stone) with the ⚡ button.
 3. **Learning loop** — the whole point
    - Use the **📝 Log what the opponent does** panel every turn. Record the move they used (and
-     its result), an **ability revealed**, an **item revealed**, or **Mark opp: no item** when a
-     Knock Off / Trick shows they're holding nothing. Your own move goes in the same panel.
+     whether it succeeded or missed/failed), an **ability revealed**, an **item revealed**, or
+     **Mark opp: no item** when a Knock Off / Trick shows they're holding nothing. Your own move
+     goes in the same panel.
    - Each entry immediately re-ranks the advice above: revealing a move or item rules out
      candidate sets, which tightens the speed and damage reads.
+   - Mis-logged something? Each log row has a **✕** that undoes its effect (removes the move from
+     the opponent's known set, clears an applied status, restores a previous reveal).
+   - **💾 Save fight log** downloads the battle as JSON (opponents' final known sets + the action
+     log) and keeps a copy in your browser's history for later analysis.
    - By late game the advisor knows almost everything about their set and its calls get very precise.
 
 ## How the advice is computed
@@ -128,8 +149,9 @@ src/
     index.js            barrel that assembles and exports Engine
   data/
     gamedata.json       bundled Pokédex/moves/abilities/items/typechart (generated)
-    sets.json           competitive-set profiles (generated)
+    sets.json           competitive-set profiles for move prediction (generated)
     i18n_ko.json        Korean names (generated)
+    learnsets.json      per-species gen-9 learnable moves (generated)
     index.js            JSON imports re-exported
 data-build/             scripts that regenerate src/data/*.json from raw sources
 public/favicon.svg      app icon
@@ -138,14 +160,19 @@ public/favicon.svg      app icon
 The engine has **no DOM or Vite dependencies** (just `core.js` + JSON), so it can be reused
 outside this app — e.g. for a non-Pokémon version later.
 
-## Updating the dataset
+## Data sources
 
-The bundled data comes from [Pokémon Showdown](https://play.pokemonshowdown.com/data/).
-To refresh it after a new game update:
+All game data is bundled locally (generated into `src/data/*.json`). Sources:
+
+- **[Pokémon Showdown](https://play.pokemonshowdown.com/data/)** — Pokédex, moves, abilities,
+  items, type chart, learnsets, and sprites.
+- **[Smogon set data](https://data.pkmn.cc/)** (via pkmn.cc) — competitive sets for move prediction.
+- **[PokéAPI](https://pokeapi.co/)** — Korean names.
+
+To refresh after a game update, re-download the raw files into `data-build/raw/`, then:
 
 ```bash
-# re-download the raw files into data-build/raw/, then:
-npm run data   # runs all three generators, writing src/data/*.json
+npm run data   # runs all four generators, writing src/data/*.json
 ```
 
 ## Notes & limits (good first upgrades)
@@ -158,3 +185,16 @@ npm run data   # runs all three generators, writing src/data/*.json
 - **Doubles** (Champions' other format) is not built yet — Singles only for now.
 - Tera / Dynamax / Z-Move code paths exist in the engine but are disabled, since only Mega
   Evolution is legal in the current regulation. They can be re-enabled if a season allows them.
+
+## Contributing
+
+Issues and PRs welcome. The engine (`src/engine/`) is plain ES modules with no DOM dependency —
+the easiest wins are more ability/item modifiers in `damage.js` and better opponent-set priors in
+`uncertainty.js`. Run `npm run dev` and edit; there's no build step needed for development.
+
+## License & disclaimer
+
+[MIT](LICENSE). This is an **unofficial, non-commercial fan tool**. Pokémon and Pokémon character
+names are trademarks of Nintendo, Game Freak, and The Pokémon Company; this project is not
+affiliated with or endorsed by them. Game data belongs to its respective sources
+(Pokémon Showdown, Smogon, PokéAPI). Please don't sell or run ads on a hosted copy.

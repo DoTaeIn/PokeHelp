@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'Pochamps — Pokémon Battle Advisor',
-        short_name: 'Pochamps',
+        name: 'PokeHelp — Pokémon Battle Advisor',
+        short_name: 'PokeHelp',
         description: 'Battle advisor for Pokémon Champions (Singles, Mega). Recommends the best move under hidden information.',
         theme_color: '#0f1420',
         background_color: '#0f1420',
