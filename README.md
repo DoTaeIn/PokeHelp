@@ -160,6 +160,25 @@ public/favicon.svg      app icon
 The engine has **no DOM or Vite dependencies** (just `core.js` + JSON), so it can be reused
 outside this app — e.g. for a non-Pokémon version later.
 
+### Python engine
+
+`python/pokehelp_engine.py` is a **standalone Python port** of the same engine (stats, type
+chart, Gen-9 damage calc, opponent model, recommender) that reads the same `src/data/*.json`.
+Stdlib only, no dependencies. Handy for scripting, analysis, or graphing exported fight logs.
+
+```bash
+python python/pokehelp_engine.py   # runs a self-check (verifies parity with the JS engine)
+```
+
+```python
+from pokehelp_engine import resolve, Opponent, analyze
+me = resolve({"species": "Garchomp", "level": 50, "nature": "Jolly",
+              "evs": {"atk": 252, "spe": 252}, "ability": "Rough Skin", "item": "Life Orb",
+              "moves": ["earthquake", "stoneedge", "swordsdance", "outrage"]})
+res = analyze(me, Opponent("Skarmory"))
+print(res["best"]["name"], res["best"]["reason"])
+```
+
 ## Data sources
 
 All game data is bundled locally (generated into `src/data/*.json`). Sources:
